@@ -44,6 +44,7 @@ The following are developer notes on how to build Bitcoin Core on your native pl
 - [Dependencies](dependencies.md)
 - [macOS Build Notes](build-osx.md)
 - [Unix Build Notes](build-unix.md)
+- [Cosmopolitan Build Notes](build-cosmopolitan.md) (experimental)
 - [Windows Build Notes](build-windows-native.md)
 
 Development

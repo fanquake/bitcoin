@@ -813,18 +813,17 @@ CService::CService(const struct sockaddr_in6 &addr) : CNetAddr(addr.sin6_addr, a
 
 bool CService::SetSockAddr(const struct sockaddr *paddr, socklen_t addrlen)
 {
-    switch (paddr->sa_family) {
-    case AF_INET:
+    if (paddr->sa_family == AF_INET) {
         if (addrlen != sizeof(struct sockaddr_in)) return false;
         *this = CService(*(const struct sockaddr_in*)paddr);
         return true;
-    case AF_INET6:
+    }
+    if (paddr->sa_family == AF_INET6) {
         if (addrlen != sizeof(struct sockaddr_in6)) return false;
         *this = CService(*(const struct sockaddr_in6*)paddr);
         return true;
-    default:
-        return false;
     }
+    return false;
 }
 
 sa_family_t CService::GetSAFamily() const

@@ -48,10 +48,11 @@ std::optional<CNetAddr> FromSockAddr(const struct sockaddr* addr, std::optional<
         sa_len = *sa_len_opt;
     } else {
         // If sockaddr length was not specified, determine it from the family.
-        switch (addr->sa_family) {
-        case AF_INET: sa_len = sizeof(struct sockaddr_in); break;
-        case AF_INET6: sa_len = sizeof(struct sockaddr_in6); break;
-        default:
+        if (addr->sa_family == AF_INET) {
+            sa_len = sizeof(struct sockaddr_in);
+        } else if (addr->sa_family == AF_INET6) {
+            sa_len = sizeof(struct sockaddr_in6);
+        } else {
             return std::nullopt;
         }
     }

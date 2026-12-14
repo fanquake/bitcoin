@@ -1,0 +1,18 @@
+Don't define __STDCPP_THREADS__ in libc++.
+
+The macro is reserved for the compiler, and GCC 16 rejects defining it. GCC
+predefines it when built with thread support; Cosmopolitan's GCC is built
+without a libc, and so without threads.
+
+--- a/third_party/libcxx/__config
++++ b/third_party/libcxx/__config
+@@ -856,9 +856,6 @@
+        _LIBCPP_HAS_NO_THREADS is defined.
+ #  endif
+ 
+-#  if !defined(_LIBCPP_HAS_NO_THREADS) && !defined(__STDCPP_THREADS__)
+-#    define __STDCPP_THREADS__ 1
+-#  endif
+ 
+ // The glibc and Bionic implementation of pthreads implements
+ // pthread_mutex_destroy as nop for regular mutexes. Additionally, Win32

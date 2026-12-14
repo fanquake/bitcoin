@@ -8,13 +8,16 @@
   #:use-module (gnu packages gcc)
   #:use-module ((gnu packages linux) #:select (linux-libre-headers-6.1))
   #:use-module (gnu packages mingw)
+  #:use-module (guix build-system gnu)
   #:use-module (guix build-system trivial)
   #:use-module (guix download)
   #:use-module ((guix gexp) #:select (gexp local-file))
   #:use-module (guix git-download)
+  #:use-module ((guix licenses) #:prefix license:)
   #:use-module (guix packages)
   #:use-module ((guix utils) #:select (substitute-keyword-arguments))
   #:export (building-on
+            cosmopolitan-toolchain
             glibc-2.31
             linux-base-gcc-minimal
             make-bitcoin-cross-toolchain
@@ -245,6 +248,72 @@ chain for " target " development."))
 (define linux-base-gcc-minimal (make-linux-base-gcc #:minimal? #t))
 ;; GUI build
 (define linux-base-gcc (make-linux-base-gcc #:minimal? #f))
+
+;; A GCC targeting TARGET without a libc. Cosmopolitan provides its own headers
+;; and libraries, and is linked with -nostdinc and -nostdlib. building-on keeps
+;; it a cross compiler when TARGET is the build system, so that both compilers,
+;; and their output, are the same on every build system.
+(define (cosmopolitan-cross-gcc target)
+  (let ((xgcc (cross-gcc target
+                         #:xgcc gcc-16
+                         #:xbinutils (base-binutils target))))
+    (package
+      (inherit xgcc)
+      (arguments
+       (substitute-keyword-arguments (package-arguments xgcc)
+         ((#:configure-flags flags)
+          #~(append #$flags
+                    (list "--disable-fixincludes"
+                          #$(building-on)))))))))
+
+;; A cosmocc-compatible toolchain for x86_64 and aarch64, bootstrapped from
+;; Cosmopolitan sources with a stock GCC, rather than cosmocc's prebuilt one.
+;; See libexec/build_cosmopolitan.sh.
+(define cosmopolitan-toolchain
+  (package
+    (name "cosmopolitan-toolchain")
+    (version "5.0.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/jart/cosmopolitan")
+                    (commit version)))
+              (file-name (git-file-name "cosmopolitan" version))
+              (sha256
+               (base32
+                "1wr24gwi3iq1dqkgg2mvbbkadpir84wkmfw2z09x881nvnjr5i65"))
+              (patches
+               (list (local-file "patches/cosmopolitan-getnameinfo-no-portcosmo.patch")
+                     (local-file "patches/cosmopolitan-libcxx-no-stdcpp-threads.patch")))))
+    (build-system gnu-build-system)
+    (arguments
+     (list
+      #:tests? #f
+      #:strip-binaries? #f
+      #:validate-runpath? #f
+      #:phases
+      #~(modify-phases %standard-phases
+          (delete 'configure)
+          (replace 'build
+            (lambda _
+              (setenv "SRC" (getcwd))
+              (setenv "OUT" #$output)
+              (setenv "BUILD_ARCH" #$(car (string-split (%current-system) #\-)))
+              (setenv "X86_64_PREFIX" "x86_64-linux-gnu-")
+              (setenv "AARCH64_PREFIX" "aarch64-linux-gnu-")
+              (setenv "JOBS" (number->string (parallel-job-count)))
+              (invoke "sh" #$(local-file "libexec/build_cosmopolitan.sh"))))
+          (delete 'install))))
+    (native-inputs
+     (list (cosmopolitan-cross-gcc "x86_64-linux-gnu")
+           (base-binutils "x86_64-linux-gnu")
+           (cosmopolitan-cross-gcc "aarch64-linux-gnu")
+           (base-binutils "aarch64-linux-gnu")))
+    (home-page "https://github.com/jart/cosmopolitan")
+    (synopsis "Cosmopolitan Libc toolchain for x86_64 and aarch64")
+    (description "Cosmopolitan Libc, its C++ runtime and build tools, laid out
+like a cosmocc release, using stock GCC and binutils as the compilers.")
+    (license license:isc)))
 
 (define glibc-2.31
   (let ((commit "28eb5caf895ced5d895cb02757e109004a2d33e5"))

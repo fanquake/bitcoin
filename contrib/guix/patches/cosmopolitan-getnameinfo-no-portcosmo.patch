@@ -1,0 +1,35 @@
+Cosmopolitan socket constants such as AF_INET6 are not compile-time constants,
+so they can't be used as case labels. cosmocc's patched GCC rewrites such
+switches (-fportcosmo); a stock GCC needs if/else instead.
+
+diff --git a/third_party/musl/getnameinfo.c b/third_party/musl/getnameinfo.c
+index 193e6b2e..08226ed9 100644
+--- a/third_party/musl/getnameinfo.c
++++ b/third_party/musl/getnameinfo.c
+@@ -175,14 +175,12 @@ int getnameinfo(const struct sockaddr *restrict sa, socklen_t sl,
+ 	unsigned char *a;
+ 	unsigned scopeid;
+ 
+-	switch (af) {
+-	case AF_INET:
++	if (af == AF_INET) {
+ 		a = (void *)&((struct sockaddr_in *)sa)->sin_addr;
+ 		if (sl < sizeof(struct sockaddr_in)) return EAI_FAMILY;
+ 		mkptr4(ptr, a);
+ 		scopeid = 0;
+-		break;
+-	case AF_INET6:
++	} else if (af == AF_INET6) {
+ 		a = (void *)&((struct sockaddr_in6 *)sa)->sin6_addr;
+ 		if (sl < sizeof(struct sockaddr_in6)) return EAI_FAMILY;
+ 		if (memcmp(a, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12))
+@@ -190,8 +188,7 @@ int getnameinfo(const struct sockaddr *restrict sa, socklen_t sl,
+ 		else
+ 			mkptr4(ptr, a+12);
+ 		scopeid = ((struct sockaddr_in6 *)sa)->sin6_scope_id;
+-		break;
+-	default:
++	} else {
+ 		return EAI_FAMILY;
+ 	}
+ 

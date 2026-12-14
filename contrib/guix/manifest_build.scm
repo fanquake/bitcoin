@@ -40,4 +40,6 @@
            (list clang-toolchain-19
                  libcxx ;; 19.1.7
                  lld-19))
+          ((string=? target "cosmo")
+           (list cosmopolitan-toolchain))
           (else '())))))

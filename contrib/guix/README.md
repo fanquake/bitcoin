@@ -238,6 +238,9 @@ details.
   riscv64-linux-gnu powerpc64-linux-gnu powerpc64le-linux-gnu
   x86\_64-w64-mingw32 x86\_64-apple-darwin arm64-apple-darwin")_
 
+  `cosmo` can also be given, to produce experimental x86\_64 + aarch64
+  Actually Portable Executables.
+
 * _**SOURCES_PATH**_
 
   Set the depends tree download cache for sources. This is passed through to the

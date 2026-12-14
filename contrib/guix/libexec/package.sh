@@ -8,18 +8,26 @@ set -o errexit -o pipefail
 (
     cd "$DISTSRC"
 
-    # Perform basic security checks on installed executables.
-    echo "Checking binary security on installed executables..."
-    python3 "${DISTSRC}/contrib/guix/security-check.py" "${INSTALLPATH}/bin/"* "${INSTALLPATH}/libexec/"*
-    # Check that executables only contain allowed version symbols.
-    echo "Running symbol and dynamic library checks on installed executables..."
-    python3 "${DISTSRC}/contrib/guix/symbol-check.py" "${INSTALLPATH}/bin/"* "${INSTALLPATH}/libexec/"*
+    case "$HOST" in
+        # The checks don't apply to Actually Portable Executables, which are
+        # simultaneously a shell script, PE and ELF loader, and link no libc.
+        cosmo) ;;
+        *)
+            # Perform basic security checks on installed executables.
+            echo "Checking binary security on installed executables..."
+            python3 "${DISTSRC}/contrib/guix/security-check.py" "${INSTALLPATH}/bin/"* "${INSTALLPATH}/libexec/"*
+            # Check that executables only contain allowed version symbols.
+            echo "Running symbol and dynamic library checks on installed executables..."
+            python3 "${DISTSRC}/contrib/guix/symbol-check.py" "${INSTALLPATH}/bin/"* "${INSTALLPATH}/libexec/"*
+            ;;
+    esac
 
     (
         cd installed
 
         case "$HOST" in
-            *darwin*) ;;
+            # Debug files were already produced by build_cosmo.sh.
+            *darwin*|cosmo) ;;
             *)
                 # Split binaries from their debug symbols
                 {
@@ -35,6 +43,9 @@ set -o errexit -o pipefail
             *linux*)
                 cp "${DISTSRC}/README.md" "${DISTNAME}/"
                 cp "${DISTSRC}/doc/INSTALL_linux.md" "${DISTNAME}/INSTALL.md"
+                ;;
+            cosmo)
+                cp "${DISTSRC}/README.md" "${DISTNAME}/"
                 ;;
         esac
 
@@ -61,7 +72,7 @@ set -o errexit -o pipefail
                     | zip -X@ "${OUTDIR}/${DISTNAME}-${HOST//x86_64-w64-mingw32/win64}-debug.zip" \
                     || ( rm -f "${OUTDIR}/${DISTNAME}-${HOST//x86_64-w64-mingw32/win64}-debug.zip" && exit 1 )
                 ;;
-            *linux*)
+            *linux*|cosmo)
                 find "${DISTNAME}" -not -name "*.dbg" -print0 \
                     | sort --zero-terminated \
                     | tar --create --no-recursion --mode='u+rw,go+r-w,a+X' --null --files-from=- \

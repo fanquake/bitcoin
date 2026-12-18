@@ -10,11 +10,16 @@
 # prebuilt helper programs (fixupobj, zipobj, tlscc, ...). Here they are
 # bootstrapped instead:
 #
+#   first:   install wrappers for the stock compilers and binutils where a
+#            cosmocc release has its own, which is also where the Makefile
+#            looks for them;
 #   stage 1: build libc and the helper programs for the build machine, with
 #            the helpers replaced by stubs or coreutils;
 #   stage 2: rebuild libc for each target with the stage 1 helpers;
-#   finally: assemble bin/, include/ and <arch>-linux-cosmo/lib/ in the same
-#            layout as a cosmocc release, so cosmocross works unchanged.
+#   finally: install the helpers, include/ and <arch>-linux-cosmo/lib/.
+#
+# The result has the parts of a cosmocc release that cosmocross uses, in the
+# same layout, so cosmocross works unchanged.
 #
 # Required environment:
 #   SRC                 patched Cosmopolitan source tree (built in place)
@@ -68,29 +73,44 @@ tool() { # arch tool
   command -v "$(prefix_for "$1")$2" || { echo "$(prefix_for "$1")$2 not found" >&2; exit 1; }
 }
 
-# Wrap a stock GCC so it behaves like cosmocc's, whatever the GCC enables by
+# Prefix of the compilers and binutils for ARCH, as in a cosmocc release.
+toolchain() { # arch
+  echo "$OUT/bin/$1-linux-cosmo-"
+}
+
+# Install the stock GCC and binutils for ARCH at $(toolchain ARCH).
+#
+# The GCC is wrapped so it behaves like cosmocc's, whatever the GCC enables by
 # default: no PIE or stack protector (Cosmopolitan has no __stack_chk_fail), no
 # CET or branch protection (Cosmopolitan's unwinder can't handle PAC-signed
 # frames), no fortify, no distro warning defaults. Flags passed later still
 # override these. -fportcosmo, which only cosmocc's patched GCC understands,
 # is dropped.
-make_toolchain() { # arch dir
+#
+# The assembler and linker also go where cosmocc keeps them. A stock cross GCC
+# doesn't look there, and has no ld.bfd (cosmocross uses -fuse-ld=bfd), so the
+# wrappers point -B at them. It comes last, so that a -B passed to a wrapper
+# (by the stage 1 tlscc stand-in) is searched first.
+make_toolchain() { # arch
   defaults="-fno-pie -no-pie -fno-stack-protector -fno-stack-clash-protection -U_FORTIFY_SOURCE -Wno-format-security"
   case $1 in
     x86_64) defaults="$defaults -fcf-protection=none" ;;
     aarch64) defaults="$defaults -mbranch-protection=none" ;;
   esac
-  mkdir -p "$2"
+  p=$(toolchain "$1")
+  tooldir=$OUT/$1-linux-cosmo/bin
+  mkdir -p "$OUT/bin" "$tooldir"
+  for t in as ld ld.bfd; do ln -s "$(tool "$1" "$t")" "$tooldir/$t"; done
   for t in gcc g++; do
-    cat > "$2/$t" <<EOF
+    cat > "$p$t" <<EOF
 #!$SH
 for a; do shift; [ "\$a" = -fportcosmo ] || set -- "\$@" "\$a"; done
-exec $(tool "$1" "$t") $defaults "\$@"
+exec $(tool "$1" "$t") $defaults "\$@" -B$tooldir/
 EOF
-    chmod +x "$2/$t"
+    chmod +x "$p$t"
   done
-  for t in addr2line ar as ld ld.bfd nm objcopy objdump ranlib readelf strip; do
-    ln -sf "$(tool "$1" "$t")" "$2/$t"
+  for t in addr2line ar as ld.bfd nm objcopy objdump ranlib strip; do
+    ln -s "$(tool "$1" "$t")" "$p$t"
   done
 }
 
@@ -220,8 +240,9 @@ EOF
 sed -i "1s|^#!/bin/sh\$|#!$SH|" "$S"/* "$WORK/tlsas/as"
 chmod +x "$S"/* "$WORK/tlsas/as"
 
+rm -rf "$OUT"
 for arch in x86_64 aarch64; do
-  make_toolchain "$arch" "$WORK/tc-$arch"
+  make_toolchain "$arch"
 done
 
 # The Makefile downloads cosmocc into $(COSMOCC) unless that directory exists.
@@ -233,14 +254,14 @@ mkdir -p "$WORK/no-cosmocc"
 
 run_make() { # tools-dir arch targets...
   R=$1 arch=$2; shift 2
-  tc=$WORK/tc-$arch
+  tc=$(toolchain "$arch")
   # The Makefile only uses tlscc on x86_64.
   tlscc=
   [ "$arch" = x86_64 ] && tlscc="TLSCC=$R/tlscc"
   # shellcheck disable=SC2086
-  AR_PROG=$tc/ar AS_PROG=$tc/as \
+  AR_PROG=${tc}ar AS_PROG=${tc}as \
   make -C "$SRC" -j"$JOBS" m="$arch" \
-    SHELL="$SH" COSMOCC="$WORK/no-cosmocc" TOOLCHAIN="$tc/" \
+    SHELL="$SH" COSMOCC="$WORK/no-cosmocc" TOOLCHAIN="$tc" \
     AR="$S/ar" CP=cp RM="rm -f" GZIP=gzip ECHO=echo CHMOD=chmod TOUCH=touch MKDIR="mkdir -p" \
     COMPILE="$S/compile" MKDEPS="$S/mkdeps" \
     PKG="$R/package" ZIPOBJ="$R/zipobj" ZIPCOPY="$R/zipcopy" FIXUPOBJ="$R/fixupobj" \
@@ -281,25 +302,11 @@ for arch in x86_64 aarch64; do
   run_make "$WORK/tools" "$arch" o/cosmocc.h.txt "$@"
 done
 
-# Assemble
-rm -rf "$OUT"
-mkdir -p "$OUT/bin" "$OUT/include/libc/integral"
+# Install
+mkdir -p "$OUT/include/libc/integral"
 cp "$SRC/tool/cosmocc/bin/cosmocross" "$OUT/bin/"
 for arch in x86_64 aarch64; do
   for t in cc c++; do ln -s cosmocross "$OUT/bin/$arch-unknown-cosmo-$t"; done
-  # The assembler and linker go where cosmocc keeps them. A stock cross GCC
-  # doesn't look there, and has no ld.bfd (cosmocross uses -fuse-ld=bfd), so
-  # the compiler wrappers point -B at them.
-  tooldir=$OUT/$arch-linux-cosmo/bin
-  mkdir -p "$tooldir"
-  for t in as ld ld.bfd; do ln -s "$(tool "$arch" "$t")" "$tooldir/$t"; done
-  for t in gcc g++; do
-    sed "s|^exec \([^ ]*\) |exec \1 -B$tooldir/ |" "$WORK/tc-$arch/$t" > "$OUT/bin/$arch-linux-cosmo-$t"
-    chmod +x "$OUT/bin/$arch-linux-cosmo-$t"
-  done
-  for t in addr2line ar nm objcopy objdump ranlib readelf strip; do
-    ln -s "$(tool "$arch" "$t")" "$OUT/bin/$arch-linux-cosmo-$t"
-  done
 done
 for t in $BIN_TOOLS; do cp "$WORK/tools/$t" "$OUT/bin/"; done
 cp "$SRC/o/x86_64/ape/ape.elf" "$OUT/bin/ape-x86_64.elf"

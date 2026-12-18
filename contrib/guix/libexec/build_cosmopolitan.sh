@@ -248,7 +248,10 @@ run_make() { # tools-dir arch targets...
     "$@"
 }
 
+# Helper programs built in stage 1. Stage 2 uses all but apelink; only those
+# that cosmocross and build_cosmo.sh run are installed.
 TOOLS="apelink fixupobj objbincopy package tlscc zipcopy zipobj"
+BIN_TOOLS="apelink fixupobj tlscc zipcopy"
 
 # Stage 1
 # On x86_64, __vex functions (strlen, memmove, ...) use target_clones, whose
@@ -270,10 +273,9 @@ for t in $TOOLS; do cp "$SRC/o/$BUILD_ARCH/tool/build/$t.dbg" "$WORK/tools/$t"; 
 rm -rf "$SRC/o"
 for arch in x86_64 aarch64; do
   o=o/$arch
-  set -- "$o/libc/crt/crt.o" "$o/libc/crt/crtfastmath.o" "$o/ape/ape.elf" \
-         "$o/cosmopolitan.a" "$o/third_party/libcxx/libcxx.a"
+  set -- "$o/libc/crt/crt.o" "$o/ape/ape.elf" "$o/cosmopolitan.a" "$o/third_party/libcxx/libcxx.a"
   case $arch in
-    x86_64) set -- "$@" "$o/ape/ape.lds" "$o/ape/ape.macho" "$o/ape/ape.o" "$o/ape/ape-no-modify-self.o" ;;
+    x86_64) set -- "$@" "$o/ape/ape.lds" "$o/ape/ape-no-modify-self.o" ;;
     aarch64) set -- "$@" "$o/ape/aarch64.lds" ;;
   esac
   run_make "$WORK/tools" "$arch" o/cosmocc.h.txt "$@"
@@ -299,9 +301,8 @@ for arch in x86_64 aarch64; do
     ln -s "$(tool "$arch" "$t")" "$OUT/bin/$arch-linux-cosmo-$t"
   done
 done
-for t in $TOOLS; do cp "$WORK/tools/$t" "$OUT/bin/"; done
+for t in $BIN_TOOLS; do cp "$WORK/tools/$t" "$OUT/bin/"; done
 cp "$SRC/o/x86_64/ape/ape.elf" "$OUT/bin/ape-x86_64.elf"
-cp "$SRC/o/x86_64/ape/ape.macho" "$OUT/bin/ape-x86_64.macho"
 cp "$SRC/o/aarch64/ape/ape.elf" "$OUT/bin/ape-aarch64.elf"
 cp "$SRC/ape/ape-m1.c" "$OUT/bin/"
 
@@ -321,13 +322,12 @@ for arch in x86_64 aarch64; do
   lib=$OUT/$arch-linux-cosmo/lib
   o=$SRC/o/$arch
   mkdir -p "$lib"
-  cp "$o/libc/crt/crt.o" "$o/libc/crt/crtfastmath.o" "$o/third_party/libcxx/libcxx.a" "$lib/"
+  cp "$o/libc/crt/crt.o" "$o/third_party/libcxx/libcxx.a" "$lib/"
   cp "$o/cosmopolitan.a" "$lib/libcosmo.a"
   # Empty archives, so that -lc, -lm, -lpthread etc. resolve to libcosmo.
   for l in c dl gcc_s m crypt pthread resolv rt unwind gomp stdc++; do
     printf '!<arch>\n' > "$lib/lib$l.a"
   done
 done
-cp "$SRC/o/x86_64/ape/ape.o" "$SRC/o/x86_64/ape/ape.lds" "$SRC/o/x86_64/ape/ape-no-modify-self.o" \
-   "$OUT/x86_64-linux-cosmo/lib/"
+cp "$SRC/o/x86_64/ape/ape.lds" "$SRC/o/x86_64/ape/ape-no-modify-self.o" "$OUT/x86_64-linux-cosmo/lib/"
 cp "$SRC/o/aarch64/ape/aarch64.lds" "$OUT/aarch64-linux-cosmo/lib/"

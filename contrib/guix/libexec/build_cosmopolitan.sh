@@ -234,18 +234,12 @@ mkdir -p "$WORK/no-cosmocc"
 # runs through /bin/sh (execvp's ENOEXEC fallback). The recipes are plain
 # commands, so use $SH instead.
 
-run_make() { # stage arch targets...
-  stage=$1 arch=$2; shift 2
+run_make() { # tools-dir arch targets...
+  R=$1 arch=$2; shift 2
   tc=$WORK/tc-$arch
-  if [ "$stage" = 1 ]; then
-    R=$S
-    tlscc=TLSCC=
-    [ "$arch" = x86_64 ] && tlscc="TLSCC=$S/tlscc"
-  else
-    R=$WORK/tools
-    tlscc=
-    [ "$arch" = x86_64 ] && tlscc="TLSCC=$R/tlscc"
-  fi
+  # The Makefile only uses tlscc on x86_64.
+  tlscc=
+  [ "$arch" = x86_64 ] && tlscc="TLSCC=$R/tlscc"
   # shellcheck disable=SC2086
   AR_PROG=$tc/ar AS_PROG=$tc/as \
   make -C "$SRC" -j"$JOBS" m="$arch" \
@@ -270,7 +264,7 @@ if cmp -s "$cinc" "$WORK/c.inc"; then echo "c.inc: __vex not found" >&2; exit 1;
 rm -rf "$SRC/o"
 set --
 for t in $TOOLS; do set -- "$@" "o/$BUILD_ARCH/tool/build/$t.dbg"; done
-run_make 1 "$BUILD_ARCH" "$@"
+run_make "$S" "$BUILD_ARCH" "$@"
 cp "$WORK/c.inc" "$cinc"
 mkdir -p "$WORK/tools"
 for t in $TOOLS; do cp "$SRC/o/$BUILD_ARCH/tool/build/$t.dbg" "$WORK/tools/$t"; done
@@ -285,7 +279,7 @@ for arch in x86_64 aarch64; do
     x86_64) set -- "$@" "$o/ape/ape.lds" "$o/ape/ape.macho" "$o/ape/ape.o" "$o/ape/ape-no-modify-self.o" ;;
     aarch64) set -- "$@" "$o/ape/aarch64.lds" ;;
   esac
-  run_make 2 "$arch" o/cosmocc.h.txt "$@"
+  run_make "$WORK/tools" "$arch" o/cosmocc.h.txt "$@"
 done
 
 # Assemble

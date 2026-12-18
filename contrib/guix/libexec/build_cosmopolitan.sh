@@ -25,10 +25,10 @@
 #   SRC                 patched Cosmopolitan source tree (built in place)
 #   OUT                 output directory
 #   BUILD_ARCH          x86_64 or aarch64: the machine running this script
-#   X86_64_PREFIX       GCC/binutils prefix targeting x86_64, e.g. x86_64-linux-gnu-
-#                       (looked up in PATH unless it contains a directory)
-#   AARCH64_PREFIX      GCC/binutils prefix targeting aarch64
 # Optional: JOBS
+#
+# <arch>-linux-gnu-gcc, -g++ and binutils must be in PATH for both
+# architectures.
 #
 # Differences from native builds
 #
@@ -53,7 +53,7 @@
 #     from glibc's. Do not use these builds for benchmarking.
 set -eu
 
-: "${SRC:?}" "${OUT:?}" "${BUILD_ARCH:?}" "${X86_64_PREFIX:?}" "${AARCH64_PREFIX:?}"
+: "${SRC:?}" "${OUT:?}" "${BUILD_ARCH:?}"
 JOBS=${JOBS:-$(nproc)}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -61,16 +61,9 @@ trap 'rm -rf "$WORK"' EXIT
 # There is no /bin/sh in a Guix build, so generated scripts and make use this.
 SH=$(command -v sh)
 
-prefix_for() {
-  case $1 in
-    x86_64) echo "$X86_64_PREFIX" ;;
-    aarch64) echo "$AARCH64_PREFIX" ;;
-  esac
-}
-
 # Absolute path of a tool from the GCC/binutils for ARCH.
 tool() { # arch tool
-  command -v "$(prefix_for "$1")$2" || { echo "$(prefix_for "$1")$2 not found" >&2; exit 1; }
+  command -v "$1-linux-gnu-$2" || { echo "$1-linux-gnu-$2 not found" >&2; exit 1; }
 }
 
 # Prefix of the compilers and binutils for ARCH, as in a cosmocc release.

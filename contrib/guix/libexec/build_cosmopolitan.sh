@@ -186,9 +186,6 @@ cp "$1" "$out"
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$S/fixupobj"
 printf '#!/bin/sh\nexit 0\n' > "$S/zipcopy"
-for t in elf2pe pecheck; do
-  printf '#!/bin/sh\necho "%s: not available in stage 1" >&2\nexit 1\n' "$t" > "$S/$t"
-done
 # Cosmopolitan's x86_64 runtime keeps TLS in %gs, so code must not read %fs.
 # tlscc compiles to assembly and rewrites %fs TLS accesses into calls. The
 # stand-in does the same rewrite in an assembler wrapper, which GCC runs via -B.
@@ -246,12 +243,12 @@ run_make() { # tools-dir arch targets...
     SHELL="$SH" COSMOCC="$WORK/no-cosmocc" TOOLCHAIN="$tc/" \
     AR="$S/ar" CP=cp RM="rm -f" GZIP=gzip ECHO=echo CHMOD=chmod TOUCH=touch MKDIR="mkdir -p" \
     COMPILE="$S/compile" MKDEPS="$S/mkdeps" \
-    PKG="$R/package" ZIPOBJ="$R/zipobj" ZIPCOPY="$R/zipcopy" ELF2PE="$R/elf2pe" \
-    PECHECK="$R/pecheck" FIXUPOBJ="$R/fixupobj" OBJBINCOPY="$R/objbincopy" $tlscc \
+    PKG="$R/package" ZIPOBJ="$R/zipobj" ZIPCOPY="$R/zipcopy" FIXUPOBJ="$R/fixupobj" \
+    OBJBINCOPY="$R/objbincopy" $tlscc \
     "$@"
 }
 
-TOOLS="apelink elf2pe fixupobj objbincopy package pecheck tlscc zipcopy zipobj"
+TOOLS="apelink fixupobj objbincopy package tlscc zipcopy zipobj"
 
 # Stage 1
 # On x86_64, __vex functions (strlen, memmove, ...) use target_clones, whose
